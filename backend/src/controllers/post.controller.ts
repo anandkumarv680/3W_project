@@ -2,9 +2,14 @@ import mongoose from "mongoose";
 import {
   createPostService,
   addCommentService,
+  toggleLikeService,
+  getAllPostsService,
 } from "../services/post.service.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
+import { uploadImageService } from "../services/image.service.js";
+
+import imagekit from "../config/imagekit.js";
 
 // Zod schema for inputs
 const createPostSchema = z
@@ -18,18 +23,51 @@ const createPostSchema = z
 
 // Zod schema for inputs
 const addCommentSchema = z.object({
-  text: z.string().trim().min(1).max(500),
+    text: z.string().trim().min(1).max(500),
 });
 
 export const createPost = async (req: Request, res: Response) => {
-  try {
-    // validate request body
-    const data = createPostSchema.parse(req.body);
+  let uploadedFileId: string | undefined;
 
-    // fetch userID
+  try {
+    const textSchema = z.object({
+      text: z.string().trim().max(2000).optional(),
+    });
+
+    const { text } = textSchema.parse(req.body);
+
+    const hasText = Boolean(text);
+    const hasImage = Boolean(req.file);
+
+    if (!hasText && !hasImage) {
+      return res.status(400).json({
+        success: false,
+        message: "Post must contain text or an image",
+      });
+    }
+
     const userId = res.locals.userId as string;
 
-    const post = await createPostService(userId, data);
+    let imageData: {
+      imageUrl?: string;
+      imageFileId?: string;
+    } = {};
+
+    if (req.file) {
+      const uploadedImage = await uploadImageService(req.file);
+
+      imageData = {
+        imageUrl: uploadedImage.imageUrl,
+        imageFileId: uploadedImage.fileId,
+      };
+
+      uploadedFileId = uploadedImage.fileId;
+    }
+
+    const post = await createPostService(userId, {
+      text,
+      ...imageData,
+    });
 
     return res.status(201).json({
       success: true,
@@ -37,21 +75,20 @@ export const createPost = async (req: Request, res: Response) => {
       data: post,
     });
   } catch (error) {
+    // Remove uploaded image if post creation fails
+    if (uploadedFileId) {
+      try {
+        await imagekit.files.delete(uploadedFileId);
+      } catch (deleteError) {
+        console.error("Image cleanup failed:", deleteError);
+      }
+    }
+
     if (error instanceof z.ZodError) {
       return res.status(400).json({
         success: false,
         message: "Validation failed",
         errors: error.issues,
-      });
-    }
-
-    if (
-      error instanceof Error &&
-      error.message === "Post must contain text or an image"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: error.message,
       });
     }
 
@@ -63,7 +100,6 @@ export const createPost = async (req: Request, res: Response) => {
     });
   }
 };
-
 
 export const addComment = async (req: Request, res: Response) => {
   try {
@@ -99,7 +135,6 @@ export const addComment = async (req: Request, res: Response) => {
       message: "Comment added successfully",
       data: post,
     });
-
   } catch (error) {
     if (error instanceof z.ZodError) {
       return res.status(400).json({
@@ -117,6 +152,86 @@ export const addComment = async (req: Request, res: Response) => {
     }
 
     console.error("Add comment error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+export const toggleLike = async (req: Request, res: Response) => {
+  try {
+    const postId = req.params.postId;
+
+    if (
+      typeof postId !== "string" ||
+      !mongoose.Types.ObjectId.isValid(postId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid post ID",
+      });
+    }
+
+    const userId = res.locals.userId as string;
+
+    const result = await toggleLikeService(postId, userId);
+
+    return res.status(200).json({
+      success: true,
+      message: result.liked
+        ? "Post liked successfully"
+        : "Post unliked successfully",
+      data: result,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Post not found") {
+      return res.status(404).json({
+        success: false,
+        message: error.message,
+      });
+    }
+
+    console.error("Toggle like error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Internal server error",
+    });
+  }
+};
+
+// fetch all posts
+export const getAllPosts = async (req: Request, res: Response) => {
+  try {
+    // Get page and limit
+    const page = Number(req.query.page) || 1;
+    const limit = Number(req.query.limit) || 10;
+
+    // Validate pagination values
+    if (
+      !Number.isInteger(page) ||
+      !Number.isInteger(limit) ||
+      page < 1 ||
+      limit < 1 ||
+      limit > 50
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid pagination parameters",
+      });
+    }
+
+    const result = await getAllPostsService(page, limit);
+
+    return res.status(200).json({
+      success: true,
+      message: "Posts fetched successfully",
+      data: result,
+    });
+  } catch (error) {
+    console.error("Get all posts error:", error);
 
     return res.status(500).json({
       success: false,

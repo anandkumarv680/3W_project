@@ -7,10 +7,12 @@ export interface Icomment {
   createdAt: Date;
 }
 
-export interface Ipost extends Document {  // doubt
+export interface Ipost extends Document {
+  // doubt
   user: Types.ObjectId;
   text?: string;
-  imageurl?: string;
+  imageUrl?: string;
+  imageFileId?: string;
   likes: Types.ObjectId[];
   comments: Icomment[];
 }
@@ -43,15 +45,18 @@ const postSchema = new Schema<Ipost>(
       required: true,
     },
     text: {
-      type : string,
+      type: string,
       trim: true,
       maxlength: 2000,
     },
-    imageurl: {
+    imageUrl: {
       type: String,
       trim: true,
       maxlength: 200,
     },
+    imageFileId: {
+    type: String,
+},
     likes: [{ type: Schema.Types.ObjectId, ref: "User" }],
     comments: { type: [commentSchema], default: [] },
   },

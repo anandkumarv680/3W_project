@@ -1,13 +1,19 @@
 import { Router } from "express";
-import { createPost, addComment } from "../controllers/post.controller.js";
+import {
+  createPost,
+  addComment,
+  toggleLike,
+  getAllPosts,
+} from "../controllers/post.controller.js";
 import { authenticateUser } from "../middlewares/auth.middleware.js";
+import upload from "../middlewares/upload.middleware.js";
 
 const router = Router();
 
 // Create a new post
-router.post("/", authenticateUser, createPost);
-
-
+router.post("/", authenticateUser, upload.single("image"), createPost);
 router.post("/:postId/comments", authenticateUser, addComment);
+router.post("/:postId/like", authenticateUser, toggleLike);
+router.get("/", authenticateUser, getAllPosts);
 
 export default router;
