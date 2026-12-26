@@ -1,5 +1,6 @@
 import express, { type Application } from "express";
 import authRoutes from "./routes/auth.routes.js";
+import postRoutes from "./routes/post.routes.js";
 
 const app: Application = express(); // doubt
 
@@ -18,5 +19,6 @@ app.get("/verify", (req, res) => {
 
 // Routes
 app.use("/api/auth", authRoutes);
+app.use("/api/posts", postRoutes);
 
 export default app;
