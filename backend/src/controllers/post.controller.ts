@@ -4,22 +4,13 @@ import {
   addCommentService,
   toggleLikeService,
   getAllPostsService,
+  getCommentsService,
 } from "../services/post.service.js";
 import type { Request, Response } from "express";
 import { z } from "zod";
 import { uploadImageService } from "../services/image.service.js";
 
 import imagekit from "../config/imagekit.js";
-
-// Zod schema for inputs
-const createPostSchema = z
-  .object({
-    text: z.string().trim().max(2000).optional(),
-    imageUrl: z.string().trim().url().optional(),
-  })
-  .refine((data) => Boolean(data.text || data.imageUrl), {
-    message: "Post must contain text or an image",
-  });
 
 // Zod schema for inputs
 const addCommentSchema = z.object({
@@ -180,7 +171,7 @@ export const toggleLike = async (req: Request, res: Response) => {
 
     return res.status(200).json({
       success: true,
-      message: result.liked
+      message: result.likedByMe
         ? "Post liked successfully"
         : "Post unliked successfully",
       data: result,
@@ -223,7 +214,12 @@ export const getAllPosts = async (req: Request, res: Response) => {
       });
     }
 
-    const result = await getAllPostsService(page, limit);
+    const result = await getAllPostsService(
+      page,
+      limit,
+      res.locals.userId as string,
+      req.query.mine === "true" ? (res.locals.userId as string) : undefined,
+    );
 
     return res.status(200).json({
       success: true,
@@ -237,5 +233,25 @@ export const getAllPosts = async (req: Request, res: Response) => {
       success: false,
       message: "Internal server error",
     });
+  }
+};
+
+export const getComments = async (req: Request, res: Response) => {
+  try {
+    const postId = req.params.postId;
+
+    if (typeof postId !== "string" || !mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(400).json({ success: false, message: "Invalid post ID" });
+    }
+
+    const data = await getCommentsService(postId);
+
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    if (error instanceof Error && error.message === "Post not found") {
+      return res.status(404).json({ success: false, message: error.message });
+    }
+    console.error("Get comments error:", error);
+    return res.status(500).json({ success: false, message: "Internal server error" });
   }
 };

@@ -1,7 +1,14 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
 
-import { singupService, loginService } from "../services/auth.service.js";
+import {
+  singupService,
+  loginService,
+  verifyOtpService,
+  resendOtpService,
+  OTP_TTL_SECONDS,
+} from "../services/auth.service.js";
+import { AppError } from "../utils/AppError.js";
 
 // zod for  validating signup inputs
 const signupSchema = z.object({
@@ -24,71 +31,60 @@ const loginSchema = z.object({
   password: z.string().min(8),
 });
 
-// singup controller
-export const signup = async (req: Request, res: Response) => {
-  try {
-    const data = signupSchema.parse(req.body);
+const emailSchema = z.object({ email: loginSchema.shape.email });
 
-    const result = await singupService(data);
+const verifySchema = emailSchema.extend({
+  otp: z.string().regex(/^\d{6}$/, "OTP must be 6 digits"),
+});
 
-    return res.status(201).json({
-      success: true,
-      message: "Account created successfully",
-      data: result,
+const handleError = (res: Response, error: unknown) => {
+  if (error instanceof z.ZodError) {
+    return res.status(400).json({
+      success: false,
+      message: error.issues[0]?.message ?? "Validation failed",
+      errors: error.issues,
     });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return res.status(400).json({
-        success: false,
-        message: "Validation failed",
-        errors: error.issues,
-      });
-    }
-    if (error instanceof Error) {
-      return res.status(409).json({
-        success: false,
-        message: error.message,
-      });
-    }
   }
-  return res.status(500).json({
-    success: false,
-    message: "Internal server error",
-  });
+  if (error instanceof AppError) {
+    return res.status(error.status).json({ success: false, message: error.message });
+  }
+  console.error("Auth error:", error);
+  return res.status(500).json({ success: false, message: "Internal server error" });
 };
 
-// login controller
+export const signup = async (req: Request, res: Response) => {
+  try {
+    const data = await singupService(signupSchema.parse(req.body));
+    return res.status(201).json({ success: true, message: "OTP sent to your email", data });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const verifyOtp = async (req: Request, res: Response) => {
+  try {
+    const { email, otp } = verifySchema.parse(req.body);
+    await verifyOtpService(email, otp);
+    return res.status(200).json({ success: true, message: "Email verified" });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
+export const resendOtp = async (req: Request, res: Response) => {
+  try {
+    await resendOtpService(emailSchema.parse(req.body).email);
+    return res.status(200).json({ success: true, message: "OTP sent", expiresIn: OTP_TTL_SECONDS });
+  } catch (error) {
+    return handleError(res, error);
+  }
+};
+
 export const login = async (req: Request, res: Response) => {
   try {
-    const data = loginSchema.parse(req.body);
-
-    const result = await loginService(data);
-
-    return res.status(200).json({
-      success: true,
-      message: "login successfully",
-      data: result,
-    });
+    const data = await loginService(loginSchema.parse(req.body));
+    return res.status(200).json({ success: true, message: "Login successful", data });
   } catch (error) {
-    if (error instanceof z.ZodError) {
-      return res.status(400).json({
-        success: false,
-        message: "Validation failed",
-        errors: error.issues,
-      });
-    }
-    if (
-      error instanceof Error &&
-      error.message === "Invalid email or password"
-    ) {
-      return res.status(401).json({
-        success: false,
-        message: error.message,
-      });
-    }
+    return handleError(res, error);
   }
-  return res.status(500).json({
-    success: false,
-    message: "Internal server error",
-  });
 };

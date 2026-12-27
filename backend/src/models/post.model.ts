@@ -1,5 +1,4 @@
 import mongoose, { Schema, Types, type Document } from "mongoose";
-import { string } from "zod";
 
 export interface Icomment {
   user: Types.ObjectId;
@@ -45,14 +44,14 @@ const postSchema = new Schema<Ipost>(
       required: true,
     },
     text: {
-      type: string,
+      type: String,
       trim: true,
       maxlength: 2000,
     },
     imageUrl: {
       type: String,
       trim: true,
-      maxlength: 200,
+      maxlength: 1000,
     },
     imageFileId: {
     type: String,

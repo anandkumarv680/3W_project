@@ -2,6 +2,25 @@
 import Post from "../models/post.model.js";
 import mongoose from "mongoose";
 
+// shape a post exactly as the frontend expects it
+const formatPost = (post: any, viewerId: string) => ({
+  id: String(post._id),
+  text: post.text ?? "",
+  imageUrl: post.imageUrl ?? null,
+  createdAt: post.createdAt,
+  author: { id: String(post.user?._id), username: post.user?.username ?? "Unknown user" },
+  likeCount: post.likes.length,
+  commentCount: post.comments.length,
+  likedByMe: post.likes.some((id: unknown) => String(id) === viewerId),
+});
+
+const formatComment = (comment: any) => ({
+  id: String(comment._id),
+  text: comment.text,
+  createdAt: comment.createdAt,
+  author: { id: String(comment.user?._id), username: comment.user?.username ?? "Unknown user" },
+});
+
 // for typeChecking
 interface CreatePostData {
   text?: string;
@@ -30,7 +49,9 @@ export const createPostService = async (
     imageFileId: hasImage ? imageFileId : undefined,
   });
 
-  return post;
+  await post.populate("user", "username");
+
+  return formatPost(post.toObject(), userId);
 };
 
 // creating comments on post
@@ -52,8 +73,9 @@ export const addCommentService = async (
   });
 
   await post.save();
+  await post.populate("comments.user", "username");
 
-  return post;
+  return formatComment(post.comments.at(-1));
 };
 
 // toggleLike
@@ -84,44 +106,47 @@ export const toggleLikeService = async (
     });
   }
 
-  // updated post
   const updatedPost = await Post.findById(postId);
 
   return {
-    post: updatedPost,
-    liked: !alreadyLiked,
+    likeCount: updatedPost?.likes.length ?? 0,
+    likedByMe: !alreadyLiked,
   };
 };
 
-// get all posts with pagination
+export const getCommentsService = async (postId: string) => {
+  const post = await Post.findById(postId).populate("comments.user", "username");
+
+  if (!post) {
+    throw new Error("Post not found");
+  }
+
+  return post.comments.map(formatComment);
+};
+
+// get posts with pagination (all, or one author's)
 export const getAllPostsService = async (
   page: number,
-  limit: number
+  limit: number,
+  viewerId: string,
+  authorId?: string
 ) => {
   const skip = (page - 1) * limit;
+  const filter = authorId ? { user: authorId } : {};
 
   const [posts, totalPosts] = await Promise.all([
-    Post.find()
+    Post.find(filter)
       .populate("user", "username")
-      .populate("likes", "username")
-      .populate("comments.user", "username")
       .sort({ createdAt: -1, _id: -1 })
       .skip(skip)
       .limit(limit)
       .lean(),
 
-    Post.countDocuments(),
+    Post.countDocuments(filter),
   ]);
 
-  // calculate likes and comments count
-  const formattedPosts = posts.map((post) => ({
-    ...post,
-    likesCount: post.likes.length,
-    commentsCount: post.comments.length,
-  }));
-
   return {
-    posts: formattedPosts,
+    posts: posts.map((post) => formatPost(post, viewerId)),
     pagination: {
       currentPage: page,
       limit,

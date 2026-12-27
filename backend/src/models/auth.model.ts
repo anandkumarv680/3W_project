@@ -4,6 +4,11 @@ export interface IUser extends Document {
   username: string;
   email: string;
   password: string;
+  isVerified: boolean;
+  otpHash?: string;
+  otpExpiresAt?: Date;
+  otpSentAt?: Date;
+  otpAttempts: number;
 }
 
 const userSchema = new Schema<IUser>(
@@ -29,6 +34,12 @@ const userSchema = new Schema<IUser>(
       required: true,
       select: false,
     },
+
+    isVerified: { type: Boolean, default: false },
+    otpHash: { type: String, select: false },
+    otpExpiresAt: { type: Date, select: false },
+    otpSentAt: { type: Date, select: false },
+    otpAttempts: { type: Number, default: 0, select: false },
   },
   {
     timestamps: true,
