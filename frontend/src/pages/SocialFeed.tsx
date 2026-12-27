@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Post } from "../types";
 import { useAuth } from "../context/AuthContext";
 import { fetchFeed, createPost } from "../services/postService";
@@ -19,12 +19,20 @@ export function SocialFeed() {
   const [composerError, setComposerError] = useState<string | null>(null);
   const [activeCommentPost, setActiveCommentPost] = useState<Post | null>(null);
 
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const isLoadingMore = useRef(false);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+
   const loadFeed = useCallback(async () => {
     setIsLoading(true);
     setLoadError(null);
     try {
       const data = await fetchFeed();
-      setPosts(data);
+      setPosts(data.posts);
+      setHasMore(data.hasMore);
+      setPage(1);
     } catch {
       setLoadError("Could not load the feed. Please try again.");
     } finally {
@@ -35,6 +43,38 @@ export function SocialFeed() {
   useEffect(() => {
     loadFeed();
   }, [loadFeed]);
+
+  const loadMore = useCallback(async () => {
+    if (isLoadingMore.current) return;
+    isLoadingMore.current = true;
+    setMoreError(false);
+    try {
+      const data = await fetchFeed(page + 1);
+      // new posts shift the pages, so skip the ones already shown
+      setPosts((prev) => {
+        const seen = new Set(prev.map((p) => p.id));
+        return [...prev, ...data.posts.filter((p) => !seen.has(p.id))];
+      });
+      setHasMore(data.hasMore);
+      setPage(page + 1);
+    } catch {
+      setMoreError(true);
+    } finally {
+      isLoadingMore.current = false;
+    }
+  }, [page]);
+
+  // load the next page when the bottom of the list comes near
+  useEffect(() => {
+    const node = sentinelRef.current;
+    if (!node || !hasMore || moreError || isLoading) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => entry.isIntersecting && loadMore(),
+      { rootMargin: "300px" },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, moreError, isLoading, loadMore]);
 
   const handleToggleLike = async (target: Post) => {
     const wasLiked = target.likedByMe;
@@ -149,6 +189,17 @@ export function SocialFeed() {
                 onOpenComments={setActiveCommentPost}
               />
             ))}
+            {moreError ? (
+              <button className="btn btn-primary" onClick={loadMore}>
+                Load more
+              </button>
+            ) : (
+              hasMore && (
+                <div ref={sentinelRef} className="feed-loader">
+                  <div className="spinner" />
+                </div>
+              )
+            )}
           </div>
         )}
       </div>

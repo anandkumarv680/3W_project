@@ -6,7 +6,7 @@ export const PENDING_EMAIL_STORAGE_KEY = "taskplanet.pendingEmail";
 
 export const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL ?? "http://localhost:5000/api",
-  timeout: 15000,
+  timeout: 60000,
 });
 
 api.interceptors.request.use((config) => {

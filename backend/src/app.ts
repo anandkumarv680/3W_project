@@ -11,7 +11,7 @@ import postRoutes from "./routes/post.routes.js";
 const app: Application = express(); // doubt
 
 app.use(cors({
-    origin: "http://localhost:5173",
+    origin: ["http://localhost:5173", (process.env.CLIENT_URL ?? "").replace(/\/$/, "")],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
     allowedHeaders: ["Content-Type", "Authorization"],
 }));

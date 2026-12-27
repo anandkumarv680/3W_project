@@ -2,15 +2,16 @@ import { api, toApiError } from "./api";
 import type { CreatePostPayload, Post } from "../types";
 
 interface FeedResponse {
-  data: { posts: Post[] };
+  data: { posts: Post[]; pagination: { hasMore: boolean } };
 }
 
-export async function fetchFeed(): Promise<Post[]> {
+export async function fetchFeed(page = 1): Promise<{ posts: Post[]; hasMore: boolean }> {
   try {
     const response = await api.get<FeedResponse>("/posts", {
-      params: { limit: 50 },
+      params: { page, limit: 10 },
     });
-    return response.data.data.posts;
+    const { posts, pagination } = response.data.data;
+    return { posts, hasMore: pagination.hasMore };
   } catch (error) {
     throw toApiError(error, "Could not load the feed. Please try again.");
   }
